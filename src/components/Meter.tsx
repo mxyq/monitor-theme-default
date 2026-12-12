@@ -1,19 +1,27 @@
 import type { ReactNode } from "react"
 
-type Props = { label: ReactNode; pct: number | null; foot: ReactNode; empty?: ReactNode }
+import { cn } from "@/lib/utils"
+
+type Props = {
+  label: ReactNode
+  pct: number | null
+  foot: ReactNode
+  empty?: ReactNode
+  className?: string
+}
 
 /**
  * One metric: name and percentage on top, bar in the middle, raw numbers
  * underneath. Monochrome, since the length of the bar carries the message.
  */
-export function Meter({ label, pct, foot, empty = "—" }: Props) {
+export function Meter({ label, pct, foot, empty = "—", className }: Props) {
   // null means the metric has no ceiling to fill, so the bar stays empty rather
   // than reporting 0%. What replaces the percentage depends on the reason:
   // unknown for a node with no metrics, ∞ for a plan with no limit. The bar stops
   // at full while the figure does not, so a plan past its quota reads 209%.
   const filled = pct === null ? 0 : Math.min(100, Math.max(0, pct))
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", className)}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="truncate text-xs text-muted-foreground">{label}</span>
         <span className="tnum text-xs font-medium">

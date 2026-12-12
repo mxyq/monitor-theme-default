@@ -320,6 +320,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
                 pct={node.traffic_limit > 0 ? percent(monthUsage(node), node.traffic_limit) : null}
                 empty={FOREVER}
                 foot={trafficFoot(node)}
+                className="col-span-2"
               />
             </div>
 
