@@ -8,18 +8,20 @@ type Props = {
   foot: ReactNode
   empty?: ReactNode
   className?: string
+  barPct?: number
 }
 
 /**
  * One metric: name and percentage on top, bar in the middle, raw numbers
  * underneath. Monochrome, since the length of the bar carries the message.
  */
-export function Meter({ label, pct, foot, empty = "—", className }: Props) {
+export function Meter({ label, pct, foot, empty = "—", className, barPct }: Props) {
   // null means the metric has no ceiling to fill, so the bar stays empty rather
-  // than reporting 0%. What replaces the percentage depends on the reason:
-  // unknown for a node with no metrics, ∞ for a plan with no limit. The bar stops
-  // at full while the figure does not, so a plan past its quota reads 209%.
-  const filled = pct === null ? 0 : Math.min(100, Math.max(0, pct))
+  // than reporting 0%. `barPct` lets a metric with no ceiling still show that it
+  // has usage, while keeping the percentage label as ∞.
+  const filled = barPct === undefined
+    ? (pct === null ? 0 : Math.min(100, Math.max(0, pct)))
+    : Math.min(100, Math.max(0, barPct))
   return (
     <div className={cn("min-w-0", className)}>
       <div className="flex items-baseline justify-between gap-2">

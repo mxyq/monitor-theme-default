@@ -321,6 +321,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
                 empty={FOREVER}
                 foot={trafficFoot(node)}
                 className="col-span-2"
+                barPct={node.traffic_limit === 0 && monthUsage(node) > 0 ? 100 : undefined}
               />
             </div>
 
@@ -344,18 +345,16 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-x-3 border-t pt-4 text-xs">
-              <span className="flex min-w-0 items-baseline justify-between gap-1 text-muted-foreground">
-                <span>TCP</span>
-                <span className="tnum text-foreground">{m ? m.tcp : "—"}</span>
-              </span>
-              <span className="flex min-w-0 items-baseline justify-between gap-1 text-muted-foreground">
-                <span>UDP</span>
-                <span className="tnum text-foreground">{m ? m.udp : "—"}</span>
-              </span>
-              <span className="flex min-w-0 items-baseline justify-between gap-1 text-muted-foreground">
-                <span>进程</span>
-                <span className="tnum text-foreground">{m ? m.procs : "—"}</span>
-              </span>
+              {[
+                ["TCP连接", m?.tcp],
+                ["UDP连接", m?.udp],
+                ["进程", m?.procs],
+              ].map(([label, value]) => (
+                <span key={label} className="flex min-w-0 flex-col items-center text-muted-foreground">
+                  <span>{label}</span>
+                  <span className="tnum mt-0.5 text-foreground">{value ?? "—"}</span>
+                </span>
+              ))}
             </div>
           </div>
           {down && (
