@@ -311,6 +311,11 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
                 foot={m ? pair(m.disk_used, m.disk_total) : bytes(node.disk_total)}
               />
               <Meter
+                label="Swap"
+                pct={m ? percent(m.swap_used, m.swap_total) : null}
+                foot={m ? pair(m.swap_used, m.swap_total) : bytes(node.swap_total)}
+              />
+              <Meter
                 label="流量"
                 pct={node.traffic_limit > 0 ? percent(monthUsage(node), node.traffic_limit) : null}
                 empty={FOREVER}
@@ -334,6 +339,21 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
               <span className="tnum inline-flex items-center gap-1.5 text-muted-foreground">
                 <ArrowUp className="size-3" />
                 {bytes(node.total_tx, undefined, baseOf(node))}
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-x-3 border-t pt-4 text-xs">
+              <span className="flex min-w-0 items-baseline justify-between gap-1 text-muted-foreground">
+                <span>TCP</span>
+                <span className="tnum text-foreground">{m ? m.tcp : "—"}</span>
+              </span>
+              <span className="flex min-w-0 items-baseline justify-between gap-1 text-muted-foreground">
+                <span>UDP</span>
+                <span className="tnum text-foreground">{m ? m.udp : "—"}</span>
+              </span>
+              <span className="flex min-w-0 items-baseline justify-between gap-1 text-muted-foreground">
+                <span>进程</span>
+                <span className="tnum text-foreground">{m ? m.procs : "—"}</span>
               </span>
             </div>
           </div>

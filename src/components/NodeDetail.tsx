@@ -18,9 +18,13 @@ type Point = {
   ts: number
   cpu: number
   mem_used: number
+  swap_used?: number
   disk_used: number
   net_rx: number
   net_tx: number
+  tcp?: number
+  udp?: number
+  procs?: number
   // The highest rate the agent measured over one report interval within the
   // bucket, never below its mean. Absent from hubs predating it.
   net_rx_max?: number
@@ -240,7 +244,10 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
           label="CPU"
           value={node.cpu_name ? `${cpuName(node.cpu_name)} × ${node.cpu_cores}` : `${node.cpu_cores} 核`}
         />
-        <Fact label="内存 / 硬盘" value={`${bytes(node.mem_total)} / ${bytes(node.disk_total)}`} />
+        <Fact
+          label="内存 / Swap / 硬盘"
+          value={`${bytes(node.mem_total)} / ${bytes(node.swap_total)} / ${bytes(node.disk_total)}`}
+        />
         <Fact
           label="架构"
           value={[node.arch, node.virt !== "none" ? node.virt : "", m ? `${m.procs} 进程` : ""]
@@ -263,7 +270,13 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
         <p className="rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{node.remark}</p>
       )}
 
-      <NodeHistory nodeId={node.id} historyDays={historyDays} memTotal={node.mem_total} diskTotal={node.disk_total} />
+      <NodeHistory
+        nodeId={node.id}
+        historyDays={historyDays}
+        memTotal={node.mem_total}
+        swapTotal={node.swap_total}
+        diskTotal={node.disk_total}
+      />
     </div>
   )
 }
@@ -281,10 +294,11 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
  * point is a bucket -- its median, the range its answers spanned and the share
  * lost -- which over a month shows a route's evening pattern a day cannot.
  */
-const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, diskTotal }: {
+const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, swapTotal, diskTotal }: {
   nodeId: number
   historyDays: number
   memTotal: number
+  swapTotal: number
   diskTotal: number
 }) {
   const ranges = useMemo(() => windows(historyDays), [historyDays])
@@ -414,6 +428,11 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
     const cpu = axisTop(max((m) => m.cpu), 4, 100)
     return {
       cpu: { domain: [0, cpu], ticks: quarters(cpu) },
+      count: axisTop(
+        metricRows.reduce((hi, m) => Math.max(hi, m.tcp ?? 0, m.udp ?? 0, m.procs ?? 0), 0),
+        4,
+        Infinity,
+      ),
       // From the slowest rate drawn to the highest peak, so the band stays
       // within the panel.
       rate: rateAxis(
@@ -422,6 +441,10 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
       ),
     }
   }, [metricRows])
+
+  const hasConnections = metricRows.some((m) => m.tcp !== undefined || m.udp !== undefined)
+  const hasProcesses = metricRows.some((m) => m.procs !== undefined)
+  const hasSwap = metricRows.some((m) => m.swap_used !== undefined)
 
   const shownProbes = useMemo(
     () => pingSeries.filter((s) => !hiddenProbes.includes(s.id)),
@@ -714,6 +737,49 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
               </AreaChart>
             </ResponsiveContainer>
           </Panel>
+
+          {swapTotal > 0 && hasSwap && (
+            <Panel title={`Swap · ${bytes(swapTotal)}`}>
+              <ResponsiveContainer>
+                <AreaChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                  <XAxis {...timeAxis(chartRows)} />
+                  <YAxis domain={[0, swapTotal]} ticks={quarters(swapTotal)} tickFormatter={axisBytes} {...VALUE_AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => bytes(Number(v))} />
+                  <Area dataKey="swap_used" name="Swap" stroke="var(--color-chart-2)" fill="var(--color-chart-2)" fillOpacity={0.15} {...RESOURCE_SERIES} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
+
+          {hasConnections && (
+            <Panel title="TCP / UDP 连接">
+              <ResponsiveContainer>
+                <ComposedChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                  <XAxis {...timeAxis(chartRows)} />
+                  <YAxis domain={[0, axes.count]} ticks={quarters(axes.count)} {...VALUE_AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v, name) => [`${Number(v).toFixed(0)} 个`, name]} />
+                  <Line dataKey="tcp" name="TCP" stroke="var(--color-chart-1)" {...SERIES} />
+                  <Line dataKey="udp" name="UDP" stroke="var(--color-chart-3)" {...SERIES} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
+
+          {hasProcesses && (
+            <Panel title="进程数量">
+              <ResponsiveContainer>
+                <AreaChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                  <XAxis {...timeAxis(chartRows)} />
+                  <YAxis domain={[0, axes.count]} ticks={quarters(axes.count)} {...VALUE_AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => [`${Number(v).toFixed(0)} 个`, "进程"]} />
+                  <Area dataKey="procs" name="进程" stroke="var(--color-chart-4)" fill="var(--color-chart-4)" fillOpacity={0.15} {...RESOURCE_SERIES} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
 
           {/* A rate has no total to be a fraction of, and its range spans orders
               of magnitude: a week of one node runs from 0.2 KB/s idle to bursts
