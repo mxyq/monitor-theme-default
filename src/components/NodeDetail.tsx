@@ -18,6 +18,7 @@ type Point = {
   ts: number
   cpu: number
   mem_used: number
+  swap_used?: number
   disk_used: number
   net_rx: number
   net_tx: number
@@ -263,7 +264,13 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
         <p className="rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{node.remark}</p>
       )}
 
-      <NodeHistory nodeId={node.id} historyDays={historyDays} memTotal={node.mem_total} diskTotal={node.disk_total} />
+      <NodeHistory
+        nodeId={node.id}
+        historyDays={historyDays}
+        memTotal={node.mem_total}
+        swapTotal={node.swap_total}
+        diskTotal={node.disk_total}
+      />
     </div>
   )
 }
@@ -281,10 +288,11 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
  * point is a bucket -- its median, the range its answers spanned and the share
  * lost -- which over a month shows a route's evening pattern a day cannot.
  */
-const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, diskTotal }: {
+const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, swapTotal, diskTotal }: {
   nodeId: number
   historyDays: number
   memTotal: number
+  swapTotal: number
   diskTotal: number
 }) {
   const ranges = useMemo(() => windows(historyDays), [historyDays])
@@ -402,18 +410,26 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
     return { rx: max((m) => m.net_rx_max), tx: max((m) => m.net_tx_max) }
   }, [data])
 
+  const hasSwap = useMemo(() => metricRows.some((m) => m.swap_used !== undefined), [metricRows])
+
   // Axes for the two panels with no capacity to measure against. CPU and a
   // transfer rate do not express fullness: against a fixed 0-100, a machine
-  // sitting at 0.4% draws as a line along the panel's floor. Memory and disk keep
-  // their totals as tops, where fullness is the entire question.
+  // sitting at 0.4% draws as a line along the panel's floor. Memory, swap and
+  // disk keep their totals as tops, where fullness is the entire question.
   const axes = useMemo(() => {
     const max = (pick: (m: (typeof metricRows)[number]) => number) =>
       metricRows.reduce((hi, m) => Math.max(hi, pick(m)), 0)
     // A floor of 4%, or a machine that never exceeds 0.4% would get an axis of
     // 0-0.4 and render every scheduler blip as a peak. Capped at 100.
     const cpu = axisTop(max((m) => m.cpu), 4, 100)
+    // A node with no swap configured reports 0 B total and 0 B used; keep a
+    // single 0 B baseline tick rather than five stacked zeros.
+    const swapTop = Math.max(swapTotal, max((m) => m.swap_used ?? 0))
     return {
       cpu: { domain: [0, cpu], ticks: quarters(cpu) },
+      swap: swapTop > 0
+        ? { domain: [0, swapTop] as [number, number], ticks: quarters(swapTop) }
+        : { domain: [0, 1] as [number, number], ticks: [0] },
       // From the slowest rate drawn to the highest peak, so the band stays
       // within the panel.
       rate: rateAxis(
@@ -421,7 +437,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
         max((m) => Math.max(m.rx_band[1], m.tx_band[1])),
       ),
     }
-  }, [metricRows])
+  }, [metricRows, swapTotal])
 
   const shownProbes = useMemo(
     () => pingSeries.filter((s) => !hiddenProbes.includes(s.id)),
@@ -714,6 +730,20 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
               </AreaChart>
             </ResponsiveContainer>
           </Panel>
+
+          {hasSwap && (
+            <Panel title={`Swap · ${bytes(swapTotal)}`}>
+              <ResponsiveContainer>
+                <AreaChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                  <XAxis {...timeAxis(chartRows)} />
+                  <YAxis {...axes.swap} tickFormatter={axisBytes} {...VALUE_AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => bytes(Number(v))} />
+                  <Area dataKey="swap_used" name="Swap" stroke="var(--color-chart-2)" fill="var(--color-chart-2)" fillOpacity={0.15} {...RESOURCE_SERIES} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
 
           {/* A rate has no total to be a fraction of, and its range spans orders
               of magnitude: a week of one node runs from 0.2 KB/s idle to bursts
