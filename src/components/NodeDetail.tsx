@@ -22,6 +22,9 @@ type Point = {
   disk_used: number
   net_rx: number
   net_tx: number
+  tcp?: number
+  udp?: number
+  procs?: number
   // The highest rate the agent measured over one report interval within the
   // bucket, never below its mean. Absent from hubs predating it.
   net_rx_max?: number
@@ -241,7 +244,10 @@ export function NodeDetail({ node, historyDays }: { node: Node; historyDays: num
           label="CPU"
           value={node.cpu_name ? `${cpuName(node.cpu_name)} × ${node.cpu_cores}` : `${node.cpu_cores} 核`}
         />
-        <Fact label="内存 / 硬盘" value={`${bytes(node.mem_total)} / ${bytes(node.disk_total)}`} />
+        <Fact
+          label="内存 / Swap / 硬盘"
+          value={`${bytes(node.mem_total)} / ${bytes(node.swap_total)} / ${bytes(node.disk_total)}`}
+        />
         <Fact
           label="架构"
           value={[node.arch, node.virt !== "none" ? node.virt : "", m ? `${m.procs} 进程` : ""]
@@ -410,8 +416,6 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, s
     return { rx: max((m) => m.net_rx_max), tx: max((m) => m.net_tx_max) }
   }, [data])
 
-  const hasSwap = useMemo(() => metricRows.some((m) => m.swap_used !== undefined), [metricRows])
-
   // Axes for the two panels with no capacity to measure against. CPU and a
   // transfer rate do not express fullness: against a fixed 0-100, a machine
   // sitting at 0.4% draws as a line along the panel's floor. Memory, swap and
@@ -430,6 +434,11 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, s
       swap: swapTop > 0
         ? { domain: [0, swapTop] as [number, number], ticks: quarters(swapTop) }
         : { domain: [0, 1] as [number, number], ticks: [0] },
+      count: axisTop(
+        metricRows.reduce((hi, m) => Math.max(hi, m.tcp ?? 0, m.udp ?? 0, m.procs ?? 0), 0),
+        4,
+        Infinity,
+      ),
       // From the slowest rate drawn to the highest peak, so the band stays
       // within the panel.
       rate: rateAxis(
@@ -438,6 +447,10 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, s
       ),
     }
   }, [metricRows, swapTotal])
+
+  const hasConnections = metricRows.some((m) => m.tcp !== undefined || m.udp !== undefined)
+  const hasProcesses = metricRows.some((m) => m.procs !== undefined)
+  const hasSwap = metricRows.some((m) => m.swap_used !== undefined)
 
   const shownProbes = useMemo(
     () => pingSeries.filter((s) => !hiddenProbes.includes(s.id)),
@@ -740,6 +753,35 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, s
                   <YAxis {...axes.swap} tickFormatter={axisBytes} {...VALUE_AXIS} />
                   <Tooltip {...TOOLTIP} formatter={(v) => bytes(Number(v))} />
                   <Area dataKey="swap_used" name="Swap" stroke="var(--color-chart-2)" fill="var(--color-chart-2)" fillOpacity={0.15} {...RESOURCE_SERIES} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
+
+          {hasConnections && (
+            <Panel title="TCP / UDP 连接">
+              <ResponsiveContainer>
+                <ComposedChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                  <XAxis {...timeAxis(chartRows)} />
+                  <YAxis domain={[0, axes.count]} ticks={quarters(axes.count)} {...VALUE_AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v, name) => [`${Number(v).toFixed(0)} 个`, name]} />
+                  <Line dataKey="tcp" name="TCP" stroke="var(--color-chart-1)" {...SERIES} />
+                  <Line dataKey="udp" name="UDP" stroke="var(--color-chart-3)" {...SERIES} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
+
+          {hasProcesses && (
+            <Panel title="进程数量">
+              <ResponsiveContainer>
+                <AreaChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                  <XAxis {...timeAxis(chartRows)} />
+                  <YAxis domain={[0, axes.count]} ticks={quarters(axes.count)} {...VALUE_AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => [`${Number(v).toFixed(0)} 个`, "进程"]} />
+                  <Area dataKey="procs" name="进程" stroke="var(--color-chart-4)" fill="var(--color-chart-4)" fillOpacity={0.15} {...RESOURCE_SERIES} />
                 </AreaChart>
               </ResponsiveContainer>
             </Panel>

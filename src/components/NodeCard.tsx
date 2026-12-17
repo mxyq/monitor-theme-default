@@ -311,10 +311,17 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
                 foot={m ? pair(m.disk_used, m.disk_total) : bytes(node.disk_total)}
               />
               <Meter
+                label="Swap"
+                pct={m ? percent(m.swap_used, m.swap_total) : null}
+                foot={m ? pair(m.swap_used, m.swap_total) : bytes(node.swap_total)}
+              />
+              <Meter
                 label="流量"
                 pct={node.traffic_limit > 0 ? percent(monthUsage(node), node.traffic_limit) : null}
                 empty={FOREVER}
                 foot={trafficFoot(node)}
+                className="col-span-2"
+                barPct={node.traffic_limit === 0 && monthUsage(node) > 0 ? 100 : undefined}
               />
             </div>
 
@@ -335,6 +342,19 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
                 <ArrowUp className="size-3" />
                 {bytes(node.total_tx, undefined, baseOf(node))}
               </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-x-3 border-t pt-4 text-xs">
+              {[
+                ["TCP连接", m?.tcp],
+                ["UDP连接", m?.udp],
+                ["进程", m?.procs],
+              ].map(([label, value]) => (
+                <span key={label} className="flex min-w-0 flex-col items-center text-muted-foreground">
+                  <span>{label}</span>
+                  <span className="tnum mt-0.5 text-foreground">{value ?? "—"}</span>
+                </span>
+              ))}
             </div>
           </div>
           {down && (
